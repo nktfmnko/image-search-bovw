@@ -1,0 +1,11 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+.idea/
+
+data/
+models/*.pkl
+models/*.csv
+models/*.faiss
