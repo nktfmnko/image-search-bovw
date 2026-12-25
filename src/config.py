@@ -9,7 +9,6 @@ DB_IMAGES_DIR = DATA_DIR / "db_images"
 MODELS_DIR = BASE_DIR / "models"
 KMEANS_MODEL_PATH = MODELS_DIR / "kmeans_vocab.pkl"
 INDEX_CSV_PATH = MODELS_DIR / "image_index.csv"
-FAISS_INDEX_PATH = MODELS_DIR / "image_index.faiss"
 
 NUM_CLUSTERS = 1024
 MAX_TRAIN_DESCRIPTORS = 200_000

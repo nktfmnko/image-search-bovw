@@ -6,7 +6,6 @@ from PIL import Image, ImageOps
 
 from src.config import (
     DEFAULT_TOP_K,
-    FAISS_INDEX_PATH,
     INDEX_CSV_PATH,
     KMEANS_MODEL_PATH,
 )
@@ -34,13 +33,11 @@ def load_search_engine(
     backend: SearchBackend,
     model_path_str: str,
     index_csv_path_str: str,
-    faiss_index_path_str: str,
 ) -> ImageSearchEngine:
     return ImageSearchEngine(
         model_path=Path(model_path_str),
         index_csv_path=Path(index_csv_path_str),
         backend=backend,
-        faiss_index_path=Path(faiss_index_path_str),
     )
 
 
@@ -54,16 +51,20 @@ def render_sidebar() -> tuple[SearchBackend, int, int]:
     st.sidebar.header("Настройки поиска")
 
     faiss_ready = is_faiss_available()
-    backend_options: list[SearchBackend] = ["sklearn", "faiss"] if faiss_ready else ["sklearn"]
+    backend_options: list[SearchBackend] = ["sklearn", "faiss"] if faiss_ready else [
+        "sklearn",
+    ]
     backend: SearchBackend = st.sidebar.radio(
         "Движок ближайших соседей",
         options=backend_options,
-        format_func=lambda b: "scikit-learn (NearestNeighbors)" if b == "sklearn" else "FAISS (IndexFlatIP)",
+        format_func=lambda
+            b: "scikit-learn (NearestNeighbors)" if b == "sklearn" else "FAISS ("
+                                                                        "IndexFlatIP)",
     )
 
     if not faiss_ready:
         st.sidebar.caption(
-            "FAISS не установлен. Для переключения выполните: `pip install faiss-cpu`."
+            "FAISS не установлен. Для переключения выполните: `pip install faiss-cpu`.",
         )
 
     top_k = st.sidebar.slider(
@@ -88,17 +89,24 @@ def render_sidebar() -> tuple[SearchBackend, int, int]:
 def check_artifacts() -> list[str]:
     missing: list[str] = []
     if not KMEANS_MODEL_PATH.exists():
-        missing.append(f"Модель словаря не найдена: `{KMEANS_MODEL_PATH}` (запустите `python -m src.train_vocab`)")
+        missing.append(
+            f"Модель словаря не найдена: `{KMEANS_MODEL_PATH}` (запустите `python -m "
+            f"src.train_vocab`)",
+        )
     if not INDEX_CSV_PATH.exists():
-        missing.append(f"Индекс базы не найден: `{INDEX_CSV_PATH}` (запустите `python -m src.build_index`)")
+        missing.append(
+            f"Индекс базы не найден: `{INDEX_CSV_PATH}` (запустите `python -m "
+            f"src.build_index`)",
+        )
     return missing
 
 
 def main() -> None:
     st.title("Поиск похожих изображений (SIFT + Bag of Visual Words)")
     st.write(
-        "Загрузите изображение, чтобы найти наиболее похожие снимки из проиндексированной базы "
-        "по косинусному расстоянию между нормированными гистограммами визуальных слов."
+        "Загрузите изображение, чтобы найти наиболее похожие снимки из "
+        "проиндексированной базы "
+        "по косинусному расстоянию между нормированными гистограммами визуальных слов.",
     )
 
     backend, top_k, num_cols = render_sidebar()
@@ -113,8 +121,7 @@ def main() -> None:
         engine = load_search_engine(
             backend=backend,
             model_path_str=str(KMEANS_MODEL_PATH),
-            index_csv_path_str=str(INDEX_CSV_PATH),
-            faiss_index_path_str=str(FAISS_INDEX_PATH),
+            index_csv_path_str=str(INDEX_CSV_PATH)
         )
     except Exception as exc:
         st.error(f"Не удалось инициализировать поисковый движок: {exc}")
@@ -132,7 +139,9 @@ def main() -> None:
     )
 
     if uploaded_file is None:
-        st.info("Загрузите файл изображения (PNG, JPG, WEBP или TIFF), чтобы начать поиск.")
+        st.info(
+            "Загрузите файл изображения (PNG, JPG, WEBP или TIFF), чтобы начать поиск.",
+        )
         return
 
     try:
@@ -144,7 +153,10 @@ def main() -> None:
     query_col, info_col = st.columns([1, 2])
     with query_col:
         st.subheader("Запрос")
-        show_image(query_image, caption=f"{uploaded_file.name} ({query_image.width}x{query_image.height})")
+        show_image(
+            query_image,
+            caption=f"{uploaded_file.name} ({query_image.width}x{query_image.height})",
+        )
 
     with st.spinner("Извлечение SIFT-признаков и поиск ближайших соседей..."):
         t0 = time.perf_counter()
@@ -160,8 +172,9 @@ def main() -> None:
 
         if not results:
             st.warning(
-                "На изображении не обнаружено ключевых точек SIFT (например, слишком однотонный "
-                "или размытый кадр). Попробуйте другое изображение."
+                "На изображении не обнаружено ключевых точек SIFT (например, слишком "
+                "однотонный "
+                "или размытый кадр). Попробуйте другое изображение.",
             )
             return
 
@@ -169,7 +182,7 @@ def main() -> None:
     st.subheader(f"Топ-{len(results)} похожих изображений")
 
     for row_start in range(0, len(results), num_cols):
-        row_items = results[row_start : row_start + num_cols]
+        row_items = results[row_start: row_start + num_cols]
         cols = st.columns(num_cols)
         for col, item in zip(cols, row_items):
             with col:
@@ -183,7 +196,7 @@ def main() -> None:
 
                 st.caption(
                     f"Сходство: **{item.similarity:.4f}** | "
-                    f"Расстояние: `{item.distance:.4f}` | ID: `{item.image_id}`"
+                    f"Расстояние: `{item.distance:.4f}` | ID: `{item.image_id}`",
                 )
 
 

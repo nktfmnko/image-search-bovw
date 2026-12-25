@@ -1,105 +1,66 @@
 from pathlib import Path
-from typing import Iterable, Literal
 
 import cv2
 import numpy as np
 from PIL import Image, ImageOps
-from sklearn.cluster import KMeans, MiniBatchKMeans
+from sklearn.cluster import MiniBatchKMeans
 from tqdm import tqdm
 
 from src.config import MAX_TRAIN_DESCRIPTORS, RANDOM_STATE, SUPPORTED_EXTENSIONS
-
-SIFT_DESCRIPTOR_DIM = 128
 
 
 def list_image_paths(directory: Path) -> list[Path]:
     if not directory.exists():
         raise FileNotFoundError(f"Директория не найдена: {directory}")
-
     return sorted(
-        path
-        for path in directory.iterdir()
-        if path.is_file() and path.suffix.lower() in SUPPORTED_EXTENSIONS
+        p for p in directory.iterdir()
+        if p.is_file() and p.suffix.lower() in SUPPORTED_EXTENSIONS
     )
 
 
-def create_sift(n_features: int = 0) -> cv2.SIFT:
-    return cv2.SIFT_create(nfeatures=n_features)
+def create_sift() -> cv2.SIFT:
+    return cv2.SIFT_create()
 
 
-def load_image_gray(
-    source: Path | str | Image.Image | np.ndarray,
-    max_side: int | None = None,
-) -> np.ndarray:
+def load_image_gray(source: Path | str | Image.Image) -> np.ndarray:
     if isinstance(source, (str, Path)):
-        with Image.open(source) as img:
-            gray_img = ImageOps.exif_transpose(img).convert("L")
-            gray = np.asarray(gray_img, dtype=np.uint8)
-    elif isinstance(source, Image.Image):
-        gray_img = ImageOps.exif_transpose(source).convert("L")
-        gray = np.asarray(gray_img, dtype=np.uint8)
-    elif isinstance(source, np.ndarray):
-        if source.ndim == 2:
-            gray = source
-        elif source.ndim == 3 and source.shape[2] == 3:
-            gray = cv2.cvtColor(source, cv2.COLOR_RGB2GRAY)
-        elif source.ndim == 3 and source.shape[2] == 4:
-            gray = cv2.cvtColor(source, cv2.COLOR_RGBA2GRAY)
-        else:
-            raise ValueError(f"Неподдерживаемая форма массива изображения: {source.shape}")
-        gray = gray.astype(np.uint8, copy=False)
-    else:
-        raise TypeError(f"Неподдерживаемый тип источника изображения: {type(source)}")
+        gray = cv2.imread(str(source), cv2.IMREAD_GRAYSCALE)
+        if gray is None:
+            raise ValueError(f"Не удалось прочитать изображение: {source}")
+        return gray
 
-    if max_side is not None:
-        height, width = gray.shape[:2]
-        longest = max(height, width)
-        if longest > max_side:
-            scale = max_side / longest
-            new_size = (max(1, int(width * scale)), max(1, int(height * scale)))
-            gray = cv2.resize(gray, new_size, interpolation=cv2.INTER_AREA)
-
-    return gray
+    if isinstance(source, Image.Image):
+        return np.asarray(ImageOps.exif_transpose(source).convert("L"), dtype=np.uint8)
 
 
 def extract_sift_descriptors(
-    source: Path | str | Image.Image | np.ndarray,
+    source: Path | str | Image.Image,
     sift: cv2.SIFT | None = None,
-    max_side: int | None = None,
 ) -> np.ndarray:
-    detector = sift if sift is not None else create_sift()
-    gray = load_image_gray(source, max_side=max_side)
-
+    detector = sift or create_sift()
+    gray = load_image_gray(source)
     _, descriptors = detector.detectAndCompute(gray, None)
-    if descriptors is None or len(descriptors) == 0:
-        return np.empty((0, SIFT_DESCRIPTOR_DIM), dtype=np.float32)
 
+    if descriptors is None or len(descriptors) == 0:
+        return np.empty((0, 128), dtype=np.float32)
     return np.ascontiguousarray(descriptors, dtype=np.float32)
 
 
 def collect_descriptors(
-    image_paths: Iterable[Path],
+    image_paths: list[Path],
     max_descriptors: int | None = MAX_TRAIN_DESCRIPTORS,
     seed: int = RANDOM_STATE,
-    max_side: int | None = None,
 ) -> tuple[np.ndarray, int]:
-    paths = list(image_paths)
     sift = create_sift()
-    collected: list[np.ndarray] = []
-    skipped = 0
+    collected = []
 
-    for path in tqdm(paths, desc="Извлечение SIFT", unit="img"):
+    for path in tqdm(image_paths, desc="Извлечение SIFT", unit="img"):
         try:
-            descriptors = extract_sift_descriptors(path, sift=sift, max_side=max_side)
+            desc = extract_sift_descriptors(path, sift=sift)
+            if len(desc) > 0:
+                collected.append(desc)
         except Exception as exc:
-            skipped += 1
-            tqdm.write(f"[Предупреждение] Пропущен файл {path.name}: {exc}")
-            continue
-
-        if len(descriptors) > 0:
-            collected.append(descriptors)
-        else:
-            skipped += 1
+            tqdm.write(f"[Пропуск] {path.name}: {exc}")
 
     if not collected:
         raise RuntimeError("Не удалось извлечь ни одного SIFT-дескриптора.")
@@ -112,47 +73,31 @@ def collect_descriptors(
         indices = rng.choice(total_extracted, size=max_descriptors, replace=False)
         all_descriptors = np.ascontiguousarray(all_descriptors[indices], dtype=np.float32)
 
-    if skipped:
-        print(f"Пропущено изображений (ошибка чтения или 0 ключевых точек): {skipped}")
-
     return all_descriptors, total_extracted
 
 
 def encode_image_bovw(
-    source: Path | str | Image.Image | np.ndarray,
-    kmeans_model: MiniBatchKMeans | KMeans,
+    source: Path | str | Image.Image,
+    kmeans_model: MiniBatchKMeans,
     sift: cv2.SIFT | None = None,
-    max_side: int | None = None,
-    norm: Literal["l2", "l1"] = "l2",
 ) -> np.ndarray:
     n_clusters = int(kmeans_model.n_clusters)
-    descriptors = extract_sift_descriptors(source, sift=sift, max_side=max_side)
+    descriptors = extract_sift_descriptors(source, sift=sift)
 
     if len(descriptors) == 0:
         return np.zeros(n_clusters, dtype=np.float32)
 
-    expected_dtype = kmeans_model.cluster_centers_.dtype
-    if descriptors.dtype != expected_dtype:
-        descriptors = descriptors.astype(expected_dtype, copy=False)
-
     cluster_ids = kmeans_model.predict(descriptors)
     histogram = np.bincount(cluster_ids, minlength=n_clusters).astype(np.float32)
 
-    if norm == "l2":
-        denom = float(np.linalg.norm(histogram))
-    elif norm == "l1":
-        denom = float(histogram.sum())
-    else:
-        raise ValueError(f"Неподдерживаемый тип нормировки: {norm}")
-
-    if denom > 0.0:
-        histogram /= denom
-
+    norm = float(np.linalg.norm(histogram))
+    if norm > 0.0:
+        histogram /= norm
     return histogram
 
 
 def serialize_vector(vector: np.ndarray) -> str:
-    return " ".join(f"{value:.6g}" for value in vector.tolist())
+    return " ".join(f"{v:.6g}" for v in vector.tolist())
 
 
 def deserialize_vector(raw: str) -> np.ndarray:

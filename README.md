@@ -44,9 +44,6 @@ pip install faiss-cpu
 ```bash
 # 128 фото COCO128 в data/train_images и 2000 фото Pascal VOC 2007 в data/db_images
 python -m src.download_data
-
-# Опционально: загрузить все 5011 изображений Pascal VOC 2007
-python -m src.download_data --voc-limit 0 --force
 ```
 
 ### 2. Обучение визуального словаря (K-Means)
@@ -54,9 +51,6 @@ python -m src.download_data --voc-limit 0 --force
 ```bash
 # Обучение на COCO128 (по умолчанию 1024 кластера, до 200 000 дескрипторов)
 python -m src.train_vocab
-
-# Опционально: обучение на случайной выборке дескрипторов со всей базы Pascal VOC
-python -m src.train_vocab --source db --clusters 1024
 ```
 
 ### 3. Индексация базы изображений
@@ -67,20 +61,7 @@ python -m src.build_index
 
 Результат сохраняется в `models/image_index.csv`.
 
-### 4. Проверка поиска из консоли
-
-```bash
-# Самопроверка по первому изображению базы (ожидается sim=1.0000 на #1)
-python -m src.search
-
-# Поиск по произвольному файлу
-python -m src.search --query data/train_images/000000000009.jpg --top-k 5 --backend sklearn
-
-# Поиск с использованием FAISS
-python -m src.search --query data/train_images/000000000009.jpg --top-k 5 --backend faiss
-```
-
-### 5. Запуск веб-интерфейса Streamlit
+### 4. Запуск веб-интерфейса Streamlit
 
 ```bash
 streamlit run app.py

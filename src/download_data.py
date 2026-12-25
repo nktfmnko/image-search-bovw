@@ -1,4 +1,3 @@
-import argparse
 import random
 import shutil
 import urllib.request
@@ -17,6 +16,7 @@ from src.config import (
 
 COCO128_URL = "https://github.com/ultralytics/assets/releases/download/v0.0.0/coco128.zip"
 VOC2007_URL = "https://github.com/ultralytics/assets/releases/download/v0.0.0/VOCtrainval_06-Nov-2007.zip"
+VOC_DB_LIMIT: int | None = 2000
 
 
 def download_file(url: str, dest_path: Path) -> None:
@@ -121,41 +121,13 @@ def prepare_dataset(
             archive_path.unlink()
 
 
-def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Загрузка COCO128 (train) и Pascal VOC 2007 (база поиска)."
-    )
-    parser.add_argument(
-        "--voc-limit",
-        type=int,
-        default=2000,
-        help="Сколько изображений взять из Pascal VOC (0 — все 5011). По умолчанию: 2000.",
-    )
-    parser.add_argument(
-        "--force",
-        action="store_true",
-        help="Перезаписать уже скачанные папки с изображениями.",
-    )
-    parser.add_argument(
-        "--keep-archives",
-        action="store_true",
-        help="Не удалять временные .zip архивы после распаковки.",
-    )
-    return parser.parse_args()
-
-
 def main() -> None:
-    args = parse_args()
-    voc_limit = None if args.voc_limit == 0 else args.voc_limit
-
     prepare_dataset(
         name="COCO128",
         url=COCO128_URL,
         archive_name="coco128.zip",
         dest_dir=TRAIN_IMAGES_DIR,
         required_subpath="images/",
-        force=args.force,
-        keep_archives=args.keep_archives,
     )
 
     prepare_dataset(
@@ -164,9 +136,7 @@ def main() -> None:
         archive_name="VOCtrainval_06-Nov-2007.zip",
         dest_dir=DB_IMAGES_DIR,
         required_subpath="JPEGImages/",
-        limit=voc_limit,
-        force=args.force,
-        keep_archives=args.keep_archives,
+        limit=VOC_DB_LIMIT,
     )
 
 
